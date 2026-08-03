@@ -139,7 +139,97 @@ def generate_ecommerce(output_dir="datasets/domain_4_ecommerce", seed_val=202):
     
     save_and_load(output_dir, {"customers": customers, "products": products, "orders": orders, "items": items_df})
 
+def generate_crm(output_dir="datasets/domain_3_crm_sales", seed_val=303):
+    Faker.seed(seed_val)
+    rng = np.random.default_rng(seed=seed_val)
+    fake = Faker()
+    
+    # Accounts
+    accounts = pd.DataFrame([{
+        "account_id": i,
+        "name": fake.company(),
+        "industry": rng.choice(["Technology", "Healthcare", "Finance", "Retail"]),
+        "annual_revenue": round(rng.uniform(50000, 5000000), 2)
+    } for i in range(1, 151)])
+    
+    # Contacts (duplicate entries)
+    contacts = [{"contact_id": i, "account_id": rng.choice(accounts["account_id"]), "name": fake.name(), "email": fake.email()} for i in range(1, 301)]
+    contacts.extend(rng.choice(contacts, size=15).tolist())
+    contacts_df = pd.DataFrame(contacts)
+    
+    # Opportunities (NULL close dates)
+    opps_data = []
+    for i in range(1, 401):
+        stage = rng.choice(["Prospecting", "Qualification", "Proposal", "Negotiation", "Closed Won", "Closed Lost"])
+        close_date = fake.date_between(start_date="-1y", end_date="+3m")
+        if stage not in ["Closed Won", "Closed Lost"] and rng.random() < 0.2:
+            close_date = np.nan
+        opps_data.append({
+            "opp_id": i,
+            "account_id": rng.choice(accounts["account_id"]),
+            "amount": round(rng.uniform(1000, 100000), 2),
+            "stage": stage,
+            "close_date": close_date
+        })
+    opps = pd.DataFrame(opps_data)
+    
+    # Activities
+    activities = pd.DataFrame([{
+        "activity_id": i,
+        "opp_id": rng.choice(opps["opp_id"]),
+        "rep_name": fake.name(),
+        "type": rng.choice(["Call", "Email", "Meeting"]),
+        "date": fake.date_time_between(start_date="-6m", end_date="now")
+    } for i in range(1, 1001)])
+    
+    save_and_load(output_dir, {"accounts": accounts, "contacts": contacts_df, "opportunities": opps, "activities": activities})
+
+def generate_finance(output_dir="datasets/domain_5_finance_gl", seed_val=505):
+    Faker.seed(seed_val)
+    rng = np.random.default_rng(seed=seed_val)
+    fake = Faker()
+    
+    # Accounts
+    accounts = pd.DataFrame([{
+        "account_id": i,
+        "name": fake.bs().title(),
+        "type": rng.choice(["Asset", "Liability", "Equity", "Revenue", "Expense"]),
+        "currency": rng.choice(["USD", "EUR", "GBP", "JPY"])
+    } for i in range(1, 51)])
+    
+    # FX Rates (NULL FX rates)
+    fx_data = []
+    for cur in ["EUR", "GBP", "JPY"]:
+        for d in pd.date_range(start="2023-01-01", end="2023-12-31"):
+            rate = round(rng.uniform(0.5, 1.5) if cur != "JPY" else rng.uniform(100, 150), 4)
+            if rng.random() < 0.05:
+                rate = np.nan
+            fx_data.append({"date": d.date(), "currency": cur, "rate_to_usd": rate})
+    # Add USD baseline
+    for d in pd.date_range(start="2023-01-01", end="2023-12-31"):
+        fx_data.append({"date": d.date(), "currency": "USD", "rate_to_usd": 1.0})
+    fx_rates = pd.DataFrame(fx_data)
+    
+    # Transactions (boundary-date transactions)
+    transactions = pd.DataFrame([{
+        "transaction_id": i,
+        "date": fake.date_between(start_date="-1y", end_date="today") if rng.random() > 0.02 else pd.to_datetime("2023-12-31 23:59:59").date(),
+        "description": fake.sentence()
+    } for i in range(1, 501)])
+    
+    # Ledger Entries
+    ledgers = pd.DataFrame([{
+        "entry_id": i,
+        "transaction_id": rng.choice(transactions["transaction_id"]),
+        "account_id": rng.choice(accounts["account_id"]),
+        "amount": round(rng.normal(0, 5000), 2)
+    } for i in range(1, 1501)])
+    
+    save_and_load(output_dir, {"accounts": accounts, "fx_rates": fx_rates, "transactions": transactions, "ledger_entries": ledgers})
+
 if __name__ == "__main__":
     generate_device_management()
     generate_it_ops()
     generate_ecommerce()
+    generate_crm()
+    generate_finance()
